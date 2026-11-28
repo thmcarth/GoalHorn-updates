@@ -4,7 +4,7 @@
   "chip": "ESP32",
   "flashKB": 8192,
   "path": "firmware/devkitc_ve/1.0.0/firmware.bin",
-  "md5": "55506b4ed4fe7cf004d41f1eaaeeca2d",
+  "md5": "aca313b061be4a90fc3bcf482799fd4d",
   "offset": 65536,
   "maxSize": 2621440
 }
