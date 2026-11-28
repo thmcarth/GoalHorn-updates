@@ -6,8 +6,8 @@
 <title>Goal Lamp Update</title>
 <meta name="description" content="Update your goal lamp's firmware from the browser over USB.">
 <style>
-:root{--bg:#f6f7f9;--card:#fff;--text:#1b1f24;--muted:#5b6470;--line:#dde1e6;--accent:#c8102e;--ok:#1a7f37;--bad:#b42318;--bar:#e7eaee}
-@media (prefers-color-scheme: dark){:root{--bg:#0f1216;--card:#181c22;--text:#e8eaed;--muted:#9aa3ad;--line:#2a3038;--accent:#ff4d5e;--ok:#3fb950;--bad:#ff6b6b;--bar:#262c34}}
+:root{--bg:#f6f7f9;--card:#fff;--text:#1b1f24;--muted:#5b6470;--line:#dde1e6;--accent:#c8102e;--ok:#1a7f37;--bad:#b42318;--bar:#e7eaee;--note:#fff6dd}
+@media (prefers-color-scheme: dark){:root{--bg:#0f1216;--card:#181c22;--text:#e8eaed;--muted:#9aa3ad;--line:#2a3038;--accent:#ff4d5e;--ok:#3fb950;--bad:#ff6b6b;--bar:#262c34;--note:#2b2513}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 main{max-width:640px;margin:0 auto;padding:32px 16px 48px}
@@ -18,7 +18,11 @@ h2{font-size:1.05rem;margin:0 0 10px}
 ol{margin:0;padding-left:1.3em}li{margin:6px 0}
 .muted{color:var(--muted);font-size:.92rem}
 button{font:inherit;font-weight:600;background:var(--accent);color:#fff;border:0;border-radius:10px;padding:12px 22px;cursor:pointer}
-button:disabled{opacity:.5;cursor:default}
+button.second{background:transparent;color:var(--text);border:1px solid var(--line)}
+button:disabled{opacity:.45;cursor:default}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.lamp{margin-top:14px;padding:12px 14px;border-radius:10px;background:var(--note);display:none}
+.lamp b{display:block}
 .bar{height:10px;background:var(--bar);border-radius:5px;overflow:hidden;margin:14px 0 6px}
 .bar>div{height:100%;width:0;background:var(--accent);transition:width .2s}
 #status{font-weight:600;min-height:1.5em}
@@ -44,12 +48,14 @@ Linux computer (phones and tablets can't do it).
 <ol>
 <li>Unplug the lamp's power and carry it to a computer.</li>
 <li>Plug the lamp into the computer with a USB <b>data</b> cable (some charging-only cables won't work).</li>
-<li>Click <b>Update lamp</b>, choose the lamp's port from the list (it usually says
-<i>CP210x</i> or <i>USB to UART</i>) and click <b>Connect</b>.</li>
-<li>Wait about 3 minutes until it says <b>Done</b>. Don't unplug it while it updates.</li>
+<li>Click <b>Connect to lamp</b>, choose the lamp's port from the list (it usually says
+<i>CP210x</i> or <i>USB to UART</i>) and click <b>Connect</b>. The page shows which version the lamp has.</li>
+<li>Click <b>Update lamp</b> and wait about 3 minutes. Don't unplug it while it updates. The lamp restarts by
+itself and the page says <b>Done</b> with its new version.</li>
 <li>Plug the lamp back in where it lives. Your Wi-Fi, team, TV delay, lamp name, colors and horn sounds are kept.</li>
 </ol>
-<p style="margin-top:16px"><button id="go">Update lamp</button></p>
+<div class="row"><button id="connect">Connect to lamp</button><button id="go" class="second" disabled>Update lamp</button></div>
+<div class="lamp" id="lamp"></div>
 <div class="bar"><div id="prog"></div></div>
 <div id="status"></div>
 <details><summary>Details</summary><pre id="log"></pre></details>
@@ -60,9 +66,11 @@ Linux computer (phones and tablets can't do it).
 <ul class="muted" style="padding-left:1.2em;margin:0">
 <li><b>No port in the list:</b> try another USB cable or port. On Windows, the driver usually installs by
 itself the first time; give it a minute.</li>
-<li><b>"Couldn't connect":</b> close anything else using the lamp's port, then try again. If it still fails,
-hold the small <b>BOOT</b> button on the board while you click Connect.</li>
+<li><b>"Couldn't connect":</b> close anything else using the lamp's port (another tab of this page, a serial
+monitor), then try again. If it still fails, hold the small <b>BOOT</b> button on the board while you click
+Connect.</li>
 <li><b>It stopped part way:</b> just run the update again. The lamp is safe; it only replaces the program.</li>
+<li><b>The lamp didn't restart:</b> unplug it and plug it back in.</li>
 </ul>
 </div>
 
@@ -82,13 +90,18 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const log = msg => { $("log").textContent += msg + "\n"; $("log").scrollTop = 1e9; };
 const status = (msg, cls = "") => { $("status").textContent = msg; $("status").className = cls; };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const hex = bytes => Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
 
-if (!("serial" in navigator)) { $("unsupported").hidden = false; $("go").disabled = true; }
+if (!("serial" in navigator)) { $("unsupported").hidden = false; $("connect").disabled = true; }
 
 // What to install: install.json names the build. Only the program is written, at its slot (0x10000).
 // Nothing else is written and nothing is ever erased, so Wi-Fi, settings and horn sounds stay.
+// Each build is told apart by the program fingerprint (app_elf_sha256) in its header, at 0xB0 in the
+// image; install.json lists the published builds' fingerprints in "builds".
+const SHA_AT = 0xB0;
 let install = null;
-fetch("install.json", { cache: "no-store" }).then(r => r.json()).then(j => { install = j; $("latest").textContent = j.version; })
+const ready = fetch("install.json", { cache: "no-store" }).then(r => r.json()).then(j => { install = j; $("latest").textContent = j.version; })
   .catch(() => { $("latest").textContent = "unavailable"; });
 fetch("releases.json", { cache: "no-store" }).then(r => r.json()).then(j => {
   $("rel").insertAdjacentHTML("beforeend", (j.releases || []).map(r => `<tr><td>${esc(r.version)}</td><td>${esc(r.notes)}</td></tr>`).join(""));
@@ -99,30 +112,43 @@ function toBinaryString(buf) {
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
   return s;
 }
-async function md5Hex(bin) {
-  // MD5 via CryptoJS (esptool-js uses it to verify what was written), loaded only when needed.
-  if (!window.CryptoJS) await new Promise((ok, fail) => {
+async function loadMd5() {   // CryptoJS MD5: esptool-js uses it to verify what was written
+  if (window.CryptoJS) return;
+  await new Promise((ok, fail) => {
     const s = document.createElement("script");
     s.src = "https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.2.0/crypto-js.min.js";
     s.onload = ok; s.onerror = fail; document.head.appendChild(s);
   });
-  return CryptoJS.MD5(CryptoJS.enc.Latin1.parse(bin)).toString();
 }
+const md5 = bin => CryptoJS.MD5(CryptoJS.enc.Latin1.parse(bin)).toString();
 
-$("go").onclick = async () => {
+let port = null, transport = null, loader = null, image = null;
+
+function showLamp(html) { $("lamp").innerHTML = html; $("lamp").style.display = "block"; }
+async function readInstalled() {
+  const sha = hex(await loader.readFlash(install.offset + SHA_AT, 32));
+  log("Installed program fingerprint " + sha);
+  return sha;
+}
+function describe(sha) {
+  if (sha === install.sha256) return { text: `This lamp has <b>${esc(install.version)}</b>, the latest. It's up to date.`, current: true };
+  const known = (install.builds || {})[sha];
+  if (known) return { text: `This lamp has <b>${esc(known)}</b>.<br>Click <b>Update lamp</b> to install ${esc(install.version)}.` };
+  return { text: `This lamp has <b>an older version</b>.<br>Click <b>Update lamp</b> to install ${esc(install.version)}.` };
+}
+async function closeLoader() {
+  try { await transport?.disconnect(); } catch {}
+  transport = loader = null;
+}
+function resetUi() { $("connect").disabled = false; $("go").disabled = true; }
+
+$("connect").onclick = async () => {
+  await ready;
   if (!install) { status("Couldn't load the update. Check your internet connection and reload the page.", "bad"); return; }
-  let port, transport, loader;
   try { port = await navigator.serial.requestPort(); } catch { return; }   // no port chosen
-  $("go").disabled = true; $("prog").style.width = "0"; $("log").textContent = "";
+  $("connect").disabled = true; $("go").disabled = true; $("lamp").style.display = "none";
+  $("prog").style.width = "0"; $("log").textContent = "";
   try {
-    status("Downloading the update…");
-    const res = await fetch(install.path, { cache: "no-store" });
-    if (!res.ok) throw new Error(`download failed (HTTP ${res.status})`);
-    const bin = toBinaryString(await res.arrayBuffer());
-    const md5 = await md5Hex(bin);
-    if (install.md5 && md5 !== install.md5) throw new Error("the downloaded update is damaged; reload and try again");
-    if (bin.length > install.maxSize) throw new Error("the update is too big for this lamp");
-
     status("Connecting to the lamp…");
     transport = new Transport(port);
     loader = new ESPLoader({ transport, baudrate: 115200, romBaudrate: 115200,
@@ -132,29 +158,97 @@ $("go").onclick = async () => {
     log(`Found ${chip}, ${sizeKB / 1024} MB flash`);
     if (chip !== install.chip || sizeKB !== install.flashKB)
       throw new Error(`this isn't a goal lamp board (found ${chip} with ${sizeKB / 1024} MB)`);
+    const d = describe(await readInstalled());
+    showLamp(d.text + (d.current ? '<br><span class="muted">You can install it again if the lamp misbehaves.</span>' : ""));
+    status("");
+    $("go").disabled = false;
+    $("go").className = d.current ? "second" : "";
+    $("go").textContent = d.current ? "Install again" : "Update lamp";
+  } catch (e) {
+    await closeLoader(); resetUi(); failed(e);
+  }
+};
 
+$("go").onclick = async () => {
+  $("go").disabled = true;
+  try {
+    status("Downloading the update…");
+    if (!image) {
+      const res = await fetch(install.path, { cache: "no-store" });
+      if (!res.ok) throw new Error(`download failed (HTTP ${res.status})`);
+      const bin = toBinaryString(await res.arrayBuffer());
+      await loadMd5();
+      if (install.md5 && md5(bin) !== install.md5) throw new Error("the downloaded update is damaged; reload and try again");
+      if (bin.length > install.maxSize) throw new Error("the update is too big for this lamp");
+      image = bin;
+    }
     status("Updating… don't unplug the lamp.");
     await loader.writeFlash({
-      fileArray: [{ data: bin, address: install.offset }],
+      fileArray: [{ data: image, address: install.offset }],
       flashSize: "keep", flashMode: "keep", flashFreq: "keep",
       eraseAll: false, compress: true,
       reportProgress: (_i, written, total) => { $("prog").style.width = (100 * written / total).toFixed(1) + "%"; },
-      calculateMD5Hash: image => CryptoJS.MD5(CryptoJS.enc.Latin1.parse(image)).toString(),
+      calculateMD5Hash: md5,
     });
     $("prog").style.width = "100%";
-    await loader.after("hard_reset");
-    status(`Done. The lamp is on version ${install.version} and is restarting. Unplug it and put it back.`, "ok");
+    if (await readInstalled() !== install.sha256) throw new Error("the lamp didn't keep the update");
+    await closeLoader();
+    status("Installed. Restarting the lamp…");
+    const v = await restartAndListen();
+    if (v === install.version) {
+      showLamp(`This lamp now has <b>${esc(v)}</b>, the latest. It's up to date.`);
+      status(`Done. The lamp restarted on ${v}. Unplug it and put it back.`, "ok");
+    } else if (v) {
+      showLamp(`The lamp restarted on <b>${esc(v)}</b>.`);
+      status(`The lamp restarted on ${v}, not ${install.version}. Try the update again.`, "bad");
+    } else {
+      showLamp(`<b>${esc(install.version)}</b> is installed.`);
+      status(`Installed ${install.version}. The lamp didn't report back: unplug it and plug it back in to restart it.`, "ok");
+    }
   } catch (e) {
-    log(String(e && e.stack || e));
-    const msg = String(e && e.message || e);
-    status(/Failed to connect|Timeout|sync/i.test(msg)
-      ? "Couldn't connect to the lamp. Hold the BOOT button on the board, click Update lamp again, and let go once it starts."
-      : "Update stopped: " + msg + ". The lamp is safe; try again.", "bad");
+    await closeLoader(); failed(e);
   } finally {
-    try { await transport?.disconnect(); } catch {}
-    $("go").disabled = false;
+    resetUi();
   }
 };
+
+// Restart the lamp into its program (EN pulsed low by RTS, BOOT released by DTR) and read its serial
+// output for "[goalhorn] firmware X.Y.Z", which it prints at start-up. Returns the version, or "" if none
+// is heard within 15 s.
+async function restartAndListen() {
+  let reader = null, found = "";
+  try {
+    await port.open({ baudRate: 115200 });
+    await port.setSignals({ dataTerminalReady: false, requestToSend: true });
+    await sleep(150);
+    await port.setSignals({ dataTerminalReady: false, requestToSend: false });
+    reader = port.readable.getReader();
+    const dec = new TextDecoder(); let text = "";
+    const deadline = Date.now() + 15000;
+    while (!found && Date.now() < deadline) {
+      const r = await Promise.race([reader.read(), sleep(deadline - Date.now()).then(() => ({ timeout: true }))]);
+      if (r.timeout || r.done) break;
+      text = (text + dec.decode(r.value, { stream: true })).slice(-4000);
+      const m = /\[goalhorn\] firmware (\S+)/.exec(text);
+      if (m) found = m[1];
+    }
+    log(found ? `Lamp started: firmware ${found}` : "No start-up message from the lamp");
+  } catch (e) {
+    log("Restart: " + (e && e.message || e));
+  } finally {
+    try { await reader?.cancel(); reader?.releaseLock(); } catch {}
+    try { await port.close(); } catch {}
+  }
+  return found;
+}
+
+function failed(e) {
+  log(String(e && e.stack || e));
+  const msg = String(e && e.message || e);
+  status(/Failed to connect|Timeout|sync|open/i.test(msg)
+    ? "Couldn't connect to the lamp. Close other tabs or programs using it, hold the BOOT button on the board, and click Connect to lamp again."
+    : "Stopped: " + msg + ". The lamp is safe; try again.", "bad");
+}
 </script>
 </body>
 </html>
