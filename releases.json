@@ -1,0 +1,6 @@
+{
+  "updateUrl": "https://github.com/thmcarth/GoalHorn-updates#updating-your-lamp",
+  "releases": [
+    {"version": "1.0.0", "required": false, "notes": "First release: all 32 teams, horn and lamp timed to your TV, end-of-game horn, team-color lamp, lamp names"}
+  ]
+}
