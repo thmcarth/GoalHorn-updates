@@ -150,10 +150,20 @@ $("connect").onclick = async () => {
   $("prog").style.width = "0"; $("log").textContent = "";
   try {
     status("Connecting to the lamp…");
-    transport = new Transport(port);
-    loader = new ESPLoader({ transport, baudrate: 115200, romBaudrate: 115200,
-      terminal: { clean() {}, writeLine: log, write: s => log(s) } });
-    await loader.main();
+    // The first connection after plugging in often fails after the board is already in download mode;
+    // a second one (the board left in download mode) then works. So try twice before giving up.
+    for (let attempt = 1; ; attempt++) {
+      transport = new Transport(port);
+      loader = new ESPLoader({ transport, baudrate: 115200, romBaudrate: 115200,
+        terminal: { clean() {}, writeLine: log, write: s => log(s) } });
+      try { await loader.main(); break; }
+      catch (e) {
+        log(`Connect attempt ${attempt} failed: ${e && e.message || e}`);
+        await closeLoader();
+        if (attempt >= 3) throw e;
+        await sleep(700);
+      }
+    }
     const chip = loader.chip.CHIP_NAME, sizeKB = await loader.getFlashSize();
     log(`Found ${chip}, ${sizeKB / 1024} MB flash`);
     if (chip !== install.chip || sizeKB !== install.flashKB)
