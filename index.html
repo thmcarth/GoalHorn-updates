@@ -49,7 +49,8 @@ Linux computer (phones and tablets can't do it).
 <li>Unplug the lamp's power and carry it to a computer.</li>
 <li>Plug the lamp into the computer with a USB <b>data</b> cable (some charging-only cables won't work).</li>
 <li>Click <b>Connect to lamp</b>, choose the lamp's port from the list (it usually says
-<i>CP210x</i> or <i>USB to UART</i>) and click <b>Connect</b>. The page shows which version the lamp has.</li>
+<i>CP210x</i> or <i>USB to UART</i>) and click <b>Connect</b>. The page shows which version the lamp has, then lets the lamp carry on as normal,
+so you can stop here if it's up to date.</li>
 <li>Click <b>Update lamp</b> and wait about 3 minutes. Don't unplug it while it updates. The lamp restarts by
 itself and the page says <b>Done</b> with its new version.</li>
 <li>Plug the lamp back in where it lives. Your Wi-Fi, team, TV delay, lamp name, colors and horn sounds are kept.</li>
@@ -142,6 +143,30 @@ async function closeLoader() {
 }
 function resetUi() { $("connect").disabled = false; $("go").disabled = true; }
 
+// Puts the lamp in download mode and checks it's a goal lamp board. The lamp doesn't run (no Wi-Fi, no
+// page) while in download mode, so every path out of here ends with restartLamp() or a restart after
+// the update: the page never leaves a lamp stuck, whether the visitor updates, stops or leaves.
+async function openLoader() {
+  // The first connection after plugging in often fails after the board is already in download mode;
+  // another one then works. So try up to three times before giving up.
+  for (let attempt = 1; ; attempt++) {
+    transport = new Transport(port);
+    loader = new ESPLoader({ transport, baudrate: 115200, romBaudrate: 115200,
+      terminal: { clean() {}, writeLine: log, write: s => log(s) } });
+    try { await loader.main(); break; }
+    catch (e) {
+      log(`Connect attempt ${attempt} failed: ${e && e.message || e}`);
+      await closeLoader();
+      if (attempt >= 3) throw e;
+      await sleep(700);
+    }
+  }
+  const chip = loader.chip.CHIP_NAME, sizeKB = await loader.getFlashSize();
+  log(`Found ${chip}, ${sizeKB / 1024} MB flash`);
+  if (chip !== install.chip || sizeKB !== install.flashKB)
+    throw new Error(`this isn't a goal lamp board (found ${chip} with ${sizeKB / 1024} MB)`);
+}
+
 $("connect").onclick = async () => {
   await ready;
   if (!install) { status("Couldn't load the update. Check your internet connection and reload the page.", "bad"); return; }
@@ -150,37 +175,28 @@ $("connect").onclick = async () => {
   $("prog").style.width = "0"; $("log").textContent = "";
   try {
     status("Connecting to the lamp…");
-    // The first connection after plugging in often fails after the board is already in download mode;
-    // a second one (the board left in download mode) then works. So try twice before giving up.
-    for (let attempt = 1; ; attempt++) {
-      transport = new Transport(port);
-      loader = new ESPLoader({ transport, baudrate: 115200, romBaudrate: 115200,
-        terminal: { clean() {}, writeLine: log, write: s => log(s) } });
-      try { await loader.main(); break; }
-      catch (e) {
-        log(`Connect attempt ${attempt} failed: ${e && e.message || e}`);
-        await closeLoader();
-        if (attempt >= 3) throw e;
-        await sleep(700);
-      }
-    }
-    const chip = loader.chip.CHIP_NAME, sizeKB = await loader.getFlashSize();
-    log(`Found ${chip}, ${sizeKB / 1024} MB flash`);
-    if (chip !== install.chip || sizeKB !== install.flashKB)
-      throw new Error(`this isn't a goal lamp board (found ${chip} with ${sizeKB / 1024} MB)`);
+    await openLoader();
     const d = describe(await readInstalled());
+    await closeLoader();
+    await restartLamp();   // back to normal until Update lamp is clicked
     showLamp(d.text + (d.current ? '<br><span class="muted">You can install it again if the lamp misbehaves.</span>' : ""));
     status("");
     $("go").disabled = false;
     $("go").className = d.current ? "second" : "";
     $("go").textContent = d.current ? "Install again" : "Update lamp";
+    $("connect").disabled = false;
   } catch (e) {
-    await closeLoader(); resetUi(); failed(e);
+    await closeLoader(); await restartLamp(); resetUi(); failed(e);
   }
 };
 
+// Leaving while the program is being written would leave a half-written program (the lamp is still
+// safe: run the update again), so the browser asks first.
+let writing = false;
+addEventListener("beforeunload", e => { if (writing) { e.preventDefault(); e.returnValue = ""; } });
+
 $("go").onclick = async () => {
-  $("go").disabled = true;
+  $("go").disabled = true; $("connect").disabled = true;
   try {
     status("Downloading the update…");
     if (!image) {
@@ -192,7 +208,10 @@ $("go").onclick = async () => {
       if (bin.length > install.maxSize) throw new Error("the update is too big for this lamp");
       image = bin;
     }
-    status("Updating… don't unplug the lamp.");
+    status("Connecting to the lamp…");
+    await openLoader();
+    status("Updating… don't unplug the lamp or leave this page.");
+    writing = true;
     await loader.writeFlash({
       fileArray: [{ data: image, address: install.offset }],
       flashSize: "keep", flashMode: "keep", flashFreq: "keep",
@@ -216,22 +235,34 @@ $("go").onclick = async () => {
       status(`Installed ${install.version}. The lamp didn't report back: unplug it and plug it back in to restart it.`, "ok");
     }
   } catch (e) {
-    await closeLoader(); failed(e);
+    writing = false;
+    await closeLoader(); await restartLamp(); failed(e);
   } finally {
+    writing = false;
     resetUi();
   }
 };
 
-// Restart the lamp into its program (EN pulsed low by RTS, BOOT released by DTR) and read its serial
-// output for "[goalhorn] firmware X.Y.Z", which it prints at start-up. Returns the version, or "" if none
-// is heard within 15 s.
+// Restart the lamp into its program: EN pulsed low by RTS, with BOOT released (DTR off) so it starts
+// normally instead of in download mode. The port must be open.
+async function pulseReset() {
+  await port.setSignals({ dataTerminalReady: false, requestToSend: true });
+  await sleep(150);
+  await port.setSignals({ dataTerminalReady: false, requestToSend: false });
+}
+async function restartLamp() {
+  try { await port.open({ baudRate: 115200 }); await pulseReset(); log("Lamp restarted"); }
+  catch (e) { log("Restart: " + (e && e.message || e)); }
+  finally { try { await port.close(); } catch {} }
+}
+
+// Restart the lamp and read its serial output for "[goalhorn] firmware X.Y.Z", which it prints at
+// start-up. Returns the version, or "" if none is heard within 15 s.
 async function restartAndListen() {
   let reader = null, found = "";
   try {
     await port.open({ baudRate: 115200 });
-    await port.setSignals({ dataTerminalReady: false, requestToSend: true });
-    await sleep(150);
-    await port.setSignals({ dataTerminalReady: false, requestToSend: false });
+    await pulseReset();
     reader = port.readable.getReader();
     const dec = new TextDecoder(); let text = "";
     const deadline = Date.now() + 15000;

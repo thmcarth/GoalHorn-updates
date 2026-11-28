@@ -1,16 +1,17 @@
 {
-  "version": "1.0.0",
-  "board": "devkitc_ve",
-  "chip": "ESP32",
-  "flashKB": 8192,
-  "path": "firmware/devkitc_ve/1.0.0/firmware.bin",
-  "md5": "227200d6e39468c90b9e44020e4999b7",
-  "sha256": "fe5dab0e640ca8854b2260bc6e8976f2b2b95322324981773d01301bc1b2965e",
-  "offset": 65536,
-  "maxSize": 2621440,
-  "builds": {
-    "f76478fcd39a113815d0e4ca2dd9a5ab86c57028bea36b3358bbee9d1f344a68": "1.0.0 (an earlier build)",
-    "ddc4e16ce13f92ba08f1a5dd6935689ae663e0290ec6bde90ec98436c10c2d57": "1.0.0 (an earlier build)",
-    "855945724a7913096edd5b32a66cbeed7e5cb98d70f674776a8740963082e33d": "1.1.0 (a test build)"
-  }
+    "version":  "1.0.1",
+    "board":  "devkitc_ve",
+    "chip":  "ESP32",
+    "flashKB":  8192,
+    "path":  "firmware/devkitc_ve/1.0.1/firmware.bin",
+    "md5":  "cbb33443277b73dd71652a8ed97e2580",
+    "sha256":  "55ad0912dbc3b7e56830e5d4672d35483e2e627aa5603c72686e3c21fed43683",
+    "offset":  65536,
+    "maxSize":  2621440,
+    "builds":  {
+                   "f76478fcd39a113815d0e4ca2dd9a5ab86c57028bea36b3358bbee9d1f344a68":  "1.0.0 (an earlier build)",
+                   "ddc4e16ce13f92ba08f1a5dd6935689ae663e0290ec6bde90ec98436c10c2d57":  "1.0.0 (an earlier build)",
+                   "855945724a7913096edd5b32a66cbeed7e5cb98d70f674776a8740963082e33d":  "1.1.0 (a test build)",
+                   "fe5dab0e640ca8854b2260bc6e8976f2b2b95322324981773d01301bc1b2965e":  "1.0.0"
+               }
 }
