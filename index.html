@@ -137,9 +137,21 @@ function describe(sha) {
   if (known) return { text: `This lamp has <b>${esc(known)}</b>.<br>Click <b>Update lamp</b> to install ${esc(install.version)}.` };
   return { text: `This lamp has <b>an older version</b>.<br>Click <b>Update lamp</b> to install ${esc(install.version)}.` };
 }
+// Close the port after esptool-js. Not transport.disconnect(): it cancels its reader without releasing
+// it, then waits for the port to unlock, which can hang forever and leave the port open, so every later
+// Connect fails with the port "already open". Here each step has a time limit and the port always closes.
 async function closeLoader() {
-  try { await transport?.disconnect(); } catch {}
-  transport = loader = null;
+  const t = transport; transport = loader = null;
+  if (t && t.reader) {
+    const r = t.reader; t.reader = undefined;
+    await Promise.race([r.cancel().catch(() => {}), sleep(500)]);
+    try { r.releaseLock(); } catch {}
+  }
+  await closePort();
+}
+async function closePort() {
+  if (!port || !(port.readable || port.writable)) return;   // already closed
+  try { await Promise.race([port.close(), sleep(2000)]); } catch (e) { log("Close: " + (e && e.message || e)); }
 }
 function resetUi() { $("connect").disabled = false; $("go").disabled = true; }
 
@@ -150,6 +162,7 @@ async function openLoader() {
   // The first connection after plugging in often fails after the board is already in download mode;
   // another one then works. So try up to three times before giving up.
   for (let attempt = 1; ; attempt++) {
+    await closePort();   // in case an earlier step left it open
     transport = new Transport(port);
     loader = new ESPLoader({ transport, baudrate: 115200, romBaudrate: 115200,
       terminal: { clean() {}, writeLine: log, write: s => log(s) } });
@@ -251,9 +264,9 @@ async function pulseReset() {
   await port.setSignals({ dataTerminalReady: false, requestToSend: false });
 }
 async function restartLamp() {
-  try { await port.open({ baudRate: 115200 }); await pulseReset(); log("Lamp restarted"); }
+  try { await closePort(); await port.open({ baudRate: 115200 }); await pulseReset(); log("Lamp restarted"); }
   catch (e) { log("Restart: " + (e && e.message || e)); }
-  finally { try { await port.close(); } catch {} }
+  finally { await closePort(); }
 }
 
 // Restart the lamp and read its serial output for "[goalhorn] firmware X.Y.Z", which it prints at
@@ -261,6 +274,7 @@ async function restartLamp() {
 async function restartAndListen() {
   let reader = null, found = "";
   try {
+    await closePort();
     await port.open({ baudRate: 115200 });
     await pulseReset();
     reader = port.readable.getReader();
@@ -277,8 +291,8 @@ async function restartAndListen() {
   } catch (e) {
     log("Restart: " + (e && e.message || e));
   } finally {
-    try { await reader?.cancel(); reader?.releaseLock(); } catch {}
-    try { await port.close(); } catch {}
+    if (reader) { await Promise.race([reader.cancel().catch(() => {}), sleep(500)]); try { reader.releaseLock(); } catch {} }
+    await closePort();
   }
   return found;
 }
@@ -287,7 +301,7 @@ function failed(e) {
   log(String(e && e.stack || e));
   const msg = String(e && e.message || e);
   status(/Failed to connect|Timeout|sync|open/i.test(msg)
-    ? "Couldn't connect to the lamp. Close other tabs or programs using it, hold the BOOT button on the board, and click Connect to lamp again."
+    ? "Couldn't connect to the lamp. Close any other tab with this page (and any program using the lamp), unplug the lamp and plug it back in, then click Connect to lamp again. Still stuck? Hold the BOOT button on the board while you click it."
     : "Stopped: " + msg + ". The lamp is safe; try again.", "bad");
 }
 </script>
