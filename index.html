@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Goal Lamp Update</title>
+<meta name="description" content="Update your goal lamp's firmware from the browser over USB.">
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--text:#1b1f24;--muted:#5b6470;--line:#dde1e6;--accent:#c8102e;--ok:#1a7f37;--bad:#b42318;--bar:#e7eaee}
+@media (prefers-color-scheme: dark){:root{--bg:#0f1216;--card:#181c22;--text:#e8eaed;--muted:#9aa3ad;--line:#2a3038;--accent:#ff4d5e;--ok:#3fb950;--bad:#ff6b6b;--bar:#262c34}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:640px;margin:0 auto;padding:32px 16px 48px}
+h1{font-size:1.6rem;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 24px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:16px}
+h2{font-size:1.05rem;margin:0 0 10px}
+ol{margin:0;padding-left:1.3em}li{margin:6px 0}
+.muted{color:var(--muted);font-size:.92rem}
+button{font:inherit;font-weight:600;background:var(--accent);color:#fff;border:0;border-radius:10px;padding:12px 22px;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+.bar{height:10px;background:var(--bar);border-radius:5px;overflow:hidden;margin:14px 0 6px}
+.bar>div{height:100%;width:0;background:var(--accent);transition:width .2s}
+#status{font-weight:600;min-height:1.5em}
+#status.ok{color:var(--ok)}#status.bad{color:var(--bad)}
+details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}
+pre{white-space:pre-wrap;font-size:.8rem;color:var(--muted);max-height:220px;overflow:auto;margin:8px 0 0}
+table{border-collapse:collapse;width:100%;font-size:.92rem}td,th{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.warn{border-color:var(--bad)}
+</style>
+</head>
+<body>
+<main>
+<h1>Goal Lamp Update</h1>
+<p class="sub">Latest firmware: <b id="latest">…</b></p>
+
+<div class="card warn" id="unsupported" hidden>
+<b>This browser can't update the lamp.</b> Open this page in <b>Chrome</b> or <b>Edge</b> on a Windows, Mac or
+Linux computer (phones and tablets can't do it).
+</div>
+
+<div class="card">
+<h2>Update your lamp</h2>
+<ol>
+<li>Unplug the lamp's power and carry it to a computer.</li>
+<li>Plug the lamp into the computer with a USB <b>data</b> cable (some charging-only cables won't work).</li>
+<li>Click <b>Update lamp</b>, choose the lamp's port from the list (it usually says
+<i>CP210x</i> or <i>USB to UART</i>) and click <b>Connect</b>.</li>
+<li>Wait about 3 minutes until it says <b>Done</b>. Don't unplug it while it updates.</li>
+<li>Plug the lamp back in where it lives. Your Wi-Fi, team, TV delay, lamp name, colors and horn sounds are kept.</li>
+</ol>
+<p style="margin-top:16px"><button id="go">Update lamp</button></p>
+<div class="bar"><div id="prog"></div></div>
+<div id="status"></div>
+<details><summary>Details</summary><pre id="log"></pre></details>
+</div>
+
+<div class="card">
+<h2>If it doesn't work</h2>
+<ul class="muted" style="padding-left:1.2em;margin:0">
+<li><b>No port in the list:</b> try another USB cable or port. On Windows, the driver usually installs by
+itself the first time; give it a minute.</li>
+<li><b>"Couldn't connect":</b> close anything else using the lamp's port, then try again. If it still fails,
+hold the small <b>BOOT</b> button on the board while you click Connect.</li>
+<li><b>It stopped part way:</b> just run the update again. The lamp is safe; it only replaces the program.</li>
+</ul>
+</div>
+
+<div class="card">
+<h2>Versions</h2>
+<p class="muted" style="margin-top:0">A <b>red banner</b> on the lamp's page means a required update (for example
+the NHL changed its game data). Small fixes don't show a banner; find them under <b>Advanced → Check for
+updates</b> on the lamp's page.</p>
+<table id="rel"><tr><th>Version</th><th>Notes</th></tr></table>
+</div>
+</main>
+
+<script type="module">
+import { ESPLoader, Transport } from "https://unpkg.com/esptool-js@0.5.7/bundle.js";
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const log = msg => { $("log").textContent += msg + "\n"; $("log").scrollTop = 1e9; };
+const status = (msg, cls = "") => { $("status").textContent = msg; $("status").className = cls; };
+
+if (!("serial" in navigator)) { $("unsupported").hidden = false; $("go").disabled = true; }
+
+// What to install: install.json names the build. Only the program is written, at its slot (0x10000).
+// Nothing else is written and nothing is ever erased, so Wi-Fi, settings and horn sounds stay.
+let install = null;
+fetch("install.json", { cache: "no-store" }).then(r => r.json()).then(j => { install = j; $("latest").textContent = j.version; })
+  .catch(() => { $("latest").textContent = "unavailable"; });
+fetch("releases.json", { cache: "no-store" }).then(r => r.json()).then(j => {
+  $("rel").insertAdjacentHTML("beforeend", (j.releases || []).map(r => `<tr><td>${esc(r.version)}</td><td>${esc(r.notes)}</td></tr>`).join(""));
+}).catch(() => {});
+
+function toBinaryString(buf) {
+  const bytes = new Uint8Array(buf); let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return s;
+}
+async function md5Hex(bin) {
+  // MD5 via CryptoJS (esptool-js uses it to verify what was written), loaded only when needed.
+  if (!window.CryptoJS) await new Promise((ok, fail) => {
+    const s = document.createElement("script");
+    s.src = "https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.2.0/crypto-js.min.js";
+    s.onload = ok; s.onerror = fail; document.head.appendChild(s);
+  });
+  return CryptoJS.MD5(CryptoJS.enc.Latin1.parse(bin)).toString();
+}
+
+$("go").onclick = async () => {
+  if (!install) { status("Couldn't load the update. Check your internet connection and reload the page.", "bad"); return; }
+  let port, transport, loader;
+  try { port = await navigator.serial.requestPort(); } catch { return; }   // no port chosen
+  $("go").disabled = true; $("prog").style.width = "0"; $("log").textContent = "";
+  try {
+    status("Downloading the update…");
+    const res = await fetch(install.path, { cache: "no-store" });
+    if (!res.ok) throw new Error(`download failed (HTTP ${res.status})`);
+    const bin = toBinaryString(await res.arrayBuffer());
+    const md5 = await md5Hex(bin);
+    if (install.md5 && md5 !== install.md5) throw new Error("the downloaded update is damaged; reload and try again");
+    if (bin.length > install.maxSize) throw new Error("the update is too big for this lamp");
+
+    status("Connecting to the lamp…");
+    transport = new Transport(port);
+    loader = new ESPLoader({ transport, baudrate: 115200, romBaudrate: 115200,
+      terminal: { clean() {}, writeLine: log, write: s => log(s) } });
+    await loader.main();
+    const chip = loader.chip.CHIP_NAME, sizeKB = await loader.getFlashSize();
+    log(`Found ${chip}, ${sizeKB / 1024} MB flash`);
+    if (chip !== install.chip || sizeKB !== install.flashKB)
+      throw new Error(`this isn't a goal lamp board (found ${chip} with ${sizeKB / 1024} MB)`);
+
+    status("Updating… don't unplug the lamp.");
+    await loader.writeFlash({
+      fileArray: [{ data: bin, address: install.offset }],
+      flashSize: "keep", flashMode: "keep", flashFreq: "keep",
+      eraseAll: false, compress: true,
+      reportProgress: (_i, written, total) => { $("prog").style.width = (100 * written / total).toFixed(1) + "%"; },
+      calculateMD5Hash: image => CryptoJS.MD5(CryptoJS.enc.Latin1.parse(image)).toString(),
+    });
+    $("prog").style.width = "100%";
+    await loader.after("hard_reset");
+    status(`Done. The lamp is on version ${install.version} and is restarting. Unplug it and put it back.`, "ok");
+  } catch (e) {
+    log(String(e && e.stack || e));
+    const msg = String(e && e.message || e);
+    status(/Failed to connect|Timeout|sync/i.test(msg)
+      ? "Couldn't connect to the lamp. Hold the BOOT button on the board, click Update lamp again, and let go once it starts."
+      : "Update stopped: " + msg + ". The lamp is safe; try again.", "bad");
+  } finally {
+    try { await transport?.disconnect(); } catch {}
+    $("go").disabled = false;
+  }
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "version": "1.0.0",
+  "board": "devkitc_ve",
+  "chip": "ESP32",
+  "flashKB": 8192,
+  "path": "firmware/devkitc_ve/1.0.0/firmware.bin",
+  "md5": "55506b4ed4fe7cf004d41f1eaaeeca2d",
+  "offset": 65536,
+  "maxSize": 2621440
+}
