@@ -2,6 +2,10 @@
     "updateUrl":  "https://thmcarth.github.io/GoalHorn-updates/",
     "releases":  [
                      {
+                         "version":  "1.0.3",
+                         "notes":  "Fixes the score and play list going back to an earlier point in the game during intermissions when Play by play is set to Sync with TV delay."
+                     },
+                     {
                          "version":  "1.0.2",
                          "notes":  "New Advanced setting: goal songs can loop to fill 40 seconds or play once to the end. Adds the Red Tower lamp type."
                      },
