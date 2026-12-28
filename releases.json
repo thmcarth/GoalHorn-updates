@@ -2,6 +2,10 @@
     "updateUrl":  "https://thmcarth.github.io/GoalHorn-updates/",
     "releases":  [
                      {
+                         "version":  "1.2.1",
+                         "notes":  "Changing teams now updates the web page right away (it could show the old team\u0027s game until you refreshed). On days with no game, the web page shows the next game with both team logos. The next game and team leaders recover faster after a failed download."
+                     },
+                     {
                          "version":  "1.2.0",
                          "notes":  "Adds the front screen: a live scoreboard in team colors, a goal screen with the scorer\u0027s photo, the next game, and a screen demo in Advanced. Fixes static and a frozen web page while the horn plays. Before a game the page shows the projected starting goalie, the TV delay has 1-second - / + buttons, game times follow a new Time zone setting, and on days off the page shows the next game."
                      },
