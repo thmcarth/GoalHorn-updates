@@ -30,6 +30,7 @@ button:disabled{opacity:.45;cursor:default}
 details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}
 pre{white-space:pre-wrap;font-size:.8rem;color:var(--muted);max-height:220px;overflow:auto;margin:8px 0 0}
 table{border-collapse:collapse;width:100%;font-size:.92rem}td,th{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+a{color:var(--accent)}
 .warn{border-color:var(--bad)}
 #blocked{display:none}
 .blocked main>*{display:none}.blocked #blocked{display:block}
@@ -65,7 +66,8 @@ Safari don't work.</li>
 <li>Unplug the lamp's power and carry it to a computer.</li>
 <li>Plug the lamp into the computer with a USB <b>data</b> cable (some charging-only cables won't work).</li>
 <li>Click <b>Connect to lamp</b>, choose the lamp's port from the list (it usually says
-<i>CP210x</i> or <i>USB to UART</i>) and click <b>Connect</b>. The page shows which version the lamp has, then lets the lamp carry on as normal,
+<i>CP210x</i> or <i>USB to UART</i>) and click <b>Connect</b>. Not in the list? See <a href="#driver">Windows
+driver</a> below. The page shows which version the lamp has, then lets the lamp carry on as normal,
 so you can stop here if it's up to date.</li>
 <li>Click <b>Update lamp</b> and wait about 3 minutes. Don't unplug it while it updates. The lamp restarts by
 itself and the page says <b>Done</b> with its new version.</li>
@@ -81,14 +83,34 @@ itself and the page says <b>Done</b> with its new version.</li>
 <div class="card">
 <h2>If it doesn't work</h2>
 <ul class="muted" style="padding-left:1.2em;margin:0">
-<li><b>No port in the list:</b> try another USB cable or port. On Windows, the driver usually installs by
-itself the first time; give it a minute.</li>
+<li><b>No port in the list:</b> try another USB cable or port. On Windows, the computer may also need the
+<a href="#driver">driver</a>.</li>
 <li><b>"Couldn't connect":</b> close anything else using the lamp's port (another tab of this page, a serial
 monitor), then try again. If it still fails, hold the small <b>BOOT</b> button on the board while you click
 Connect.</li>
 <li><b>It stopped part way:</b> just run the update again. The lamp is safe; it only replaces the program.</li>
 <li><b>The lamp didn't restart:</b> unplug it and plug it back in.</li>
 </ul>
+</div>
+
+<div class="card" id="driver">
+<h2>Windows driver</h2>
+<p class="muted" style="margin-top:0">The lamp connects through a <b>Silicon Labs CP210x</b> USB chip. Windows often
+installs its driver by itself within a minute or two when it's online, but not on every computer. The browser
+can't install it for you. You only need to do this once per computer:</p>
+<ol class="muted">
+<li>Open Silicon Labs' <a href="https://www.silabs.com/developers/usb-to-uart-bridge-vcp-drivers?tab=downloads"
+target="_blank" rel="noopener">CP210x driver downloads</a> and download <b>CP210x Universal Windows Driver</b>
+(Windows 10 and 11).</li>
+<li>Right-click the downloaded zip file, choose <b>Extract All</b>, and open the extracted folder.</li>
+<li>Right-click <b>silabser.inf</b> (it may show as just <b>silabser</b>, type <i>Setup Information</i>) and choose
+<b>Install</b>. On Windows 11, choose <b>Show more options</b> first. Allow it if Windows asks.</li>
+<li>Unplug the lamp, plug it back in, reload this page and click <b>Connect to lamp</b>.</li>
+</ol>
+<p class="muted" style="margin-bottom:0"><b>Driver or cable?</b> Right-click the Start button and open <b>Device
+Manager</b> with the lamp plugged in. <i>CP210x</i> with a warning sign under <b>Other devices</b> means the driver is
+missing. <i>Silicon Labs CP210x</i> under <b>Ports</b> means it's installed. If nothing changes there when you plug
+the lamp in, try another USB cable.</p>
 </div>
 
 <div class="card">
