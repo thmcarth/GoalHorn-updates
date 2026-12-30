@@ -2,6 +2,10 @@
     "updateUrl":  "https://thmcarth.github.io/GoalHorn-updates/",
     "releases":  [
                      {
+                         "version":  "1.3.3",
+                         "notes":  "Fixes short gaps in the goal song on Bluetooth speakers during a live game."
+                     },
+                     {
                          "version":  "1.3.2",
                          "notes":  "No changes to how the lamp works. The update page now has Windows driver steps, and only opens in Chrome, Edge or Opera."
                      },
