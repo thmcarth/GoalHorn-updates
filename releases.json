@@ -2,6 +2,10 @@
     "updateUrl":  "https://thmcarth.github.io/GoalHorn-updates/",
     "releases":  [
                      {
+                         "version":  "1.3.0",
+                         "notes":  "Fixes the lamp restarting during the TV delay after a goal, which could cost you the horn. The lamp now keeps a record of why it last restarted. Lamps with a front screen find it at start-up (Display \u003e Front screen sets it by hand); lamps without one no longer download logos or player photos."
+                     },
+                     {
                          "version":  "1.2.1",
                          "notes":  "Changing teams now updates the web page right away (it could show the old team\u0027s game until you refreshed). On days with no game, the web page shows the next game with both team logos. The next game and team leaders recover faster after a failed download."
                      },
