@@ -31,10 +31,24 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--muted)}
 pre{white-space:pre-wrap;font-size:.8rem;color:var(--muted);max-height:220px;overflow:auto;margin:8px 0 0}
 table{border-collapse:collapse;width:100%;font-size:.92rem}td,th{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
 .warn{border-color:var(--bad)}
+#blocked{display:none}
+.blocked main>*{display:none}.blocked #blocked{display:block}
 </style>
+<script>
+// Browsers that can reach the lamp's port but aren't Chrome, Edge or Opera (plain Chromium above all: an
+// update from it left a lamp not starting, 2026-12-29) get only a message, no update page. They are told
+// apart by the brand list: Chromium names itself "Chromium" and nothing else.
+window.browserOk = ((navigator.userAgentData || {}).brands || []).some(b => /^(Google Chrome|Microsoft Edge|Opera)/.test(b.brand));
+if ("serial" in navigator && !window.browserOk) document.documentElement.className = "blocked";
+</script>
 </head>
 <body>
 <main>
+<div class="card warn" id="blocked">
+<h2>This browser can't update the lamp</h2>
+Open this page in <b>Google Chrome</b>, <b>Microsoft Edge</b> or <b>Opera</b> on a computer. Chromium and other
+browsers built on it aren't supported.
+</div>
 <h1>Goal Lamp Update</h1>
 <p class="sub">Latest firmware: <b id="latest">…</b></p>
 
@@ -97,6 +111,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const hex = bytes => Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
 
 if (!("serial" in navigator)) { $("unsupported").hidden = false; $("connect").disabled = true; }
+if (!window.browserOk) $("connect").disabled = true;   // see the script in <head>
 
 // What to install: install.json names the build. Only the program is written, at its slot (0x10000).
 // Nothing else is written and nothing is ever erased, so Wi-Fi, settings and horn sounds stay.
@@ -183,6 +198,7 @@ async function openLoader() {
 }
 
 $("connect").onclick = async () => {
+  if (!window.browserOk) return;
   await ready;
   if (!install) { status("Couldn't load the update. Check your internet connection and reload the page.", "bad"); return; }
   try { port = await navigator.serial.requestPort(); } catch { return; }   // no port chosen
