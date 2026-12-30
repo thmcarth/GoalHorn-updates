@@ -1,11 +1,11 @@
 {
-    "version":  "1.3.1",
+    "version":  "1.3.2",
     "board":  "devkitc_ve",
     "chip":  "ESP32",
     "flashKB":  8192,
-    "path":  "firmware/devkitc_ve/1.3.1/firmware.bin",
-    "md5":  "3d59514b62fcd636bc12e1f1c09ed193",
-    "sha256":  "30d638296de2bc1f71d62e05f9494ee20c7f4939a9df155a57f69d678ef8f4da",
+    "path":  "firmware/devkitc_ve/1.3.2/firmware.bin",
+    "md5":  "fc226d5f7b34685264bd537f3d174eab",
+    "sha256":  "e2cde03ecb767b09b9eb87f760895291c37fbcbb44eb384dfbd363693b8ab4af",
     "offset":  65536,
     "maxSize":  2621440,
     "builds":  {
@@ -18,6 +18,7 @@
                    "082672c29f34cefbc0f1a6908f61f7cc1504eb67e1c35a84457d612e35b57d64":  "1.0.3",
                    "4246929dcff8b4c92a8b9ba8004d1f9082bffd7705ddc816e4c36f7e9ffca647":  "1.2.0",
                    "917008c6111759b4983b41d7051252aa49ed73d6d0995e70b47666085dc1b142":  "1.2.1",
-                   "5a58985bce565f5cab221cda9a9888573673e22465107676f2118e8277d03ab6":  "1.3.0"
+                   "5a58985bce565f5cab221cda9a9888573673e22465107676f2118e8277d03ab6":  "1.3.0",
+                   "30d638296de2bc1f71d62e05f9494ee20c7f4939a9df155a57f69d678ef8f4da":  "1.3.1"
                }
 }

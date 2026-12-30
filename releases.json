@@ -2,6 +2,10 @@
     "updateUrl":  "https://thmcarth.github.io/GoalHorn-updates/",
     "releases":  [
                      {
+                         "version":  "1.3.2",
+                         "notes":  "No changes to how the lamp works. The update page now has Windows driver steps, and only opens in Chrome, Edge or Opera."
+                     },
+                     {
                          "version":  "1.3.1",
                          "notes":  "Fixes the lamp staying on after a goal when the Bluetooth speaker is not connected. The game clock now runs smoothly and stays closer to the TV. The lamp keeps following the game while a horn plays."
                      },
